@@ -828,7 +828,7 @@ class Browser:
         await self.current_page().click_at(x, y)
 
     async def scroll_into_view(self, element) -> tuple[int, int]:
-        """Scroll the element into view and return its centre in viewport coordinates.
+        """Scroll the element into view if needed and return its centre in viewport coordinates.
 
         element.center is in document coordinates and predates the scroll, so it is only
         usable, offset by the scroll position, when the xpath does not resolve.
@@ -836,12 +836,17 @@ class Browser:
         xpath = json.dumps(element.xpath.get('element', ''))
         point = await self.execute_script(
             f'(function(){{'
-            f'  var xpath = {xpath};'
-            f'  var el = xpath && document.evaluate(xpath, document, null, 8, null).singleNodeValue;'
+            f'  var el = null;'
+            f'  try {{ el = document.evaluate({xpath}, document, null, 8, null).singleNodeValue; }} catch (e) {{}}'
             f'  if (!el) return {{x: {element.center.x} - window.scrollX, y: {element.center.y} - window.scrollY}};'
+            f'  var centre = function() {{'
+            f'    var r = el.getBoundingClientRect();'
+            f'    return {{x: r.left + r.width / 2, y: r.top + r.height / 2}};'
+            f'  }};'
+            f'  var p = centre();'
+            f'  if (el.contains(document.elementFromPoint(p.x, p.y))) return p;'
             f'  el.scrollIntoView({{block:"center", inline:"nearest", behavior:"instant"}});'
-            f'  var r = el.getBoundingClientRect();'
-            f'  return {{x: r.left + r.width / 2, y: r.top + r.height / 2}};'
+            f'  return centre();'
             f'}})()'
         )
         return round(point['x']), round(point['y'])
